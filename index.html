@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#20262f">
+    <meta name="description" content="Zurvan date picker UI kit showcase">
+    <title>Zurvan Datepicker</title>
+    <link rel="stylesheet" href="src/styles/zurvan-date-picker.css">
+    <link rel="stylesheet" href="src/styles/demo.css">
+    <link rel="stylesheet" href="src/styles/settings-panel.css">
+  </head>
+  <body>
+    <main class="demo-shell">
+      <header class="demo-header">
+        <a class="brand" href="#top" aria-label="Zurvan home"><span class="brand-mark">Z</span><span>zurvan</span></a>
+        <span class="demo-tag">DATE PICKER <i></i> GREGORIAN</span>
+      </header>
+      <section class="demo-intro" id="top">
+        <p class="eyebrow">UI KIT · PHASE 01</p>
+        <h1>Time, <span>well chosen.</span></h1>
+        <p class="intro-copy">A precise, considered date picker for the web.</p>
+      </section>
+      <div class="demo-workspace">
+        <section class="demo-card" aria-labelledby="picker-title">
+          <div class="demo-card__heading">
+            <div><span class="section-label">LIVE COMPONENT</span><h2 id="picker-title">Choose a date</h2></div>
+            <span class="status-dot" aria-label="Interactive demo"></span>
+          </div>
+          <div id="zurvan-date-picker"></div>
+        </section>
+        <section class="settings-card" aria-labelledby="settings-title">
+        <header class="settings-card__heading">
+          <div><span class="section-label">LIVE CONFIGURATION</span><h2 id="settings-title">Date picker settings</h2></div>
+          <p>Changes apply to the calendar above.</p>
+        </header>
+        <div id="zurvan-settings" class="settings-grid"></div>
+        </section>
+      </div>
+      <footer class="demo-footer"><span>DESIGNED BY CODA</span><span>ZURVAN DATEPICKER <i></i> 0.1.0</span></footer>
+    </main>
+    <script type="module" src="dist/src/demo/demo.js"></script>
+  </body>
+</html>
