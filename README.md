@@ -12,7 +12,7 @@ npm run build
 npm run serve
 ```
 
-Open `http://127.0.0.1:8001/` to view the showcase. The authored library, demo behavior, and tests are TypeScript. `tsc` emits ESM and declaration files to `dist/`; that directory is generated and ignored by Git.
+Open `http://127.0.0.1:8000/` to view the showcase. The authored library, demo behavior, and tests are TypeScript. `tsc` emits ESM and declaration files to `dist/`; that directory is generated and ignored by Git.
 
 ## Use the library
 
