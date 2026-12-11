@@ -14,30 +14,38 @@
     <main class="demo-shell">
       <header class="demo-header">
         <a class="brand" href="#top" aria-label="Zurvan home"><span class="brand-mark">Z</span><span>zurvan</span></a>
-        <span class="demo-tag">DATE PICKER <i></i> GREGORIAN</span>
+        <span class="demo-tag"><span data-i18n="DATE PICKER">DATE PICKER</span> <i></i> <span data-i18n="GREGORIAN">GREGORIAN</span></span>
       </header>
       <section class="demo-intro" id="top">
-        <p class="eyebrow">UI KIT · PHASE 01</p>
-        <h1>Time, <span>well chosen.</span></h1>
-        <p class="intro-copy">A precise, considered date picker for the web.</p>
+        <p class="eyebrow" data-i18n="UI KIT · PHASE 01">UI KIT · PHASE 01</p>
+        <h1><span class="demo-intro__title" data-i18n="Dates,">Dates,</span> <span data-i18n="your way.">your way.</span></h1>
+        <p class="intro-copy"><span data-i18n="Today's date, in your selected format:">Today's date, in your selected format:</span> <time id="today-preview" dir="auto"></time></p>
       </section>
       <div class="demo-workspace">
         <section class="demo-card" aria-labelledby="picker-title">
           <div class="demo-card__heading">
-            <div><span class="section-label">LIVE COMPONENT</span><h2 id="picker-title">Choose a date</h2></div>
-            <span class="status-dot" aria-label="Interactive demo"></span>
+            <div><span class="section-label" data-i18n="LIVE COMPONENT">LIVE COMPONENT</span><h2 id="picker-title" data-i18n="Choose a date">Choose a date</h2></div>
+            <span class="status-dot" aria-label="Interactive demo" data-i18n-aria="Interactive demo"></span>
           </div>
           <div id="zurvan-date-picker"></div>
+          <div class="config-export">
+            <button id="generate-config" class="config-export__generate" type="button" data-i18n="Generate configuration">Generate configuration</button>
+            <section id="config-output" class="config-export__output" aria-live="polite" data-i18n-aria="Generated configuration" aria-label="Generated configuration" hidden>
+              <header><h3 data-i18n="Generated configuration">Generated configuration</h3><button id="copy-config" type="button" data-i18n="Copy code">Copy code</button></header>
+              <pre dir="ltr"><code id="config-code"></code></pre>
+              <p id="copy-status" role="status" aria-live="polite"></p>
+            </section>
+          </div>
         </section>
         <section class="settings-card" aria-labelledby="settings-title">
         <header class="settings-card__heading">
-          <div><span class="section-label">LIVE CONFIGURATION</span><h2 id="settings-title">Date picker settings</h2></div>
-          <p>Changes apply to the calendar above.</p>
+          <div><span class="section-label" data-i18n="LIVE CONFIGURATION">LIVE CONFIGURATION</span><h2 id="settings-title" data-i18n="Date picker settings">Date picker settings</h2></div>
+          <p data-i18n="Changes apply to the calendar above.">Changes apply to the calendar above.</p>
         </header>
         <div id="zurvan-settings" class="settings-grid"></div>
         </section>
       </div>
-      <footer class="demo-footer"><span>DESIGNED BY CODA</span><span>ZURVAN DATEPICKER <i></i> 0.1.0</span></footer>
+      <footer class="demo-footer"><span data-i18n="DESIGNED BY CODA">DESIGNED BY CODA</span><span><span data-i18n="ZURVAN DATEPICKER">ZURVAN DATEPICKER</span> <i></i> 0.1.0</span></footer>
     </main>
     <script type="module" src="dist/src/demo/demo.js"></script>
   </body>

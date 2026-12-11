@@ -1,7 +1,10 @@
 import { compareDates, formatAccessibleDate, weekday } from "../core/date-utils.js";
 import { createCalendarMonth } from "../core/calendar-grid.js";
 import { orderCalendarCells } from "../core/calendar-layout.js";
-import type { CalendarDate, CalendarDirection, CalendarLayout, LocaleData } from "../core/types.js";
+import { toPersianDate } from "../core/persian-calendar.js";
+import { islamicMonthNames, toIslamicDate } from "../core/islamic-calendar.js";
+import { hebrewMonthNames, toHebrewDate } from "../core/hebrew-calendar.js";
+import type { CalendarDate, CalendarDirection, CalendarLayout, CalendarSystem, LocaleData } from "../core/types.js";
 
 export interface CalendarMonthViewOptions {
   readonly year: number;
@@ -13,11 +16,13 @@ export interface CalendarMonthViewOptions {
   readonly selectedRange?: { readonly start: CalendarDate; readonly end: CalendarDate } | null;
   readonly isDateDisabled?: (date: CalendarDate) => boolean;
   readonly locale: LocaleData;
+  readonly numberingSystem?: "locale" | "latn";
   readonly weekStartsOn: number;
   readonly highlightedWeekday: number;
   readonly direction: CalendarDirection;
   readonly layout: CalendarLayout;
   readonly id: string;
+  readonly calendarSystem?: CalendarSystem;
 }
 
 export function renderCalendarMonth(options: CalendarMonthViewOptions): HTMLElement {
@@ -28,14 +33,25 @@ export function renderCalendarMonth(options: CalendarMonthViewOptions): HTMLElem
     weekStartsOn: options.weekStartsOn,
     selectedDate: options.selectedDate,
     ...(options.isDateDisabled ? { isDateDisabled: options.isDateDisabled } : {}),
+    ...(options.calendarSystem ? { calendarSystem: options.calendarSystem } : {}),
   });
   const section = document.createElement("section");
   section.className = `zurvan-calendar is-${options.layout}`;
   section.dir = options.direction;
   section.setAttribute("role", "group");
-  section.setAttribute("aria-label", `${options.locale.months[options.month]} ${options.year}`);
+  const persianMonths = options.locale.code.startsWith("fa") || options.locale.code.startsWith("ar")
+    ? ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
+    : options.locale.code.startsWith("he") ? ["פרוורדין", "אורדיבהשת", "חורדאד", "תיר", "מורדאד", "שהריוור", "מהר", "אבאן", "אזר", "די", "בהמן", "אספנד"]
+    : ["Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"];
+  const monthLabel = options.calendarSystem === "persian" ? persianMonths[options.month]
+    : options.calendarSystem === "islamic" ? islamicMonthNames(options.locale.code, options.year)[options.month]
+      : options.calendarSystem === "hebrew" ? hebrewMonthNames(options.locale.code, options.year)[options.month]
+      : options.locale.months[options.month];
+  const accessibleMonth = `${monthLabel} ${options.year}`;
+  section.setAttribute("aria-label", accessibleMonth);
   const header = document.createElement("div");
   header.className = "zurvan-calendar__weekdays";
+  if (options.direction === "rtl") header.style.direction = "rtl";
   for (let index = 0; index < 7; index += 1) {
     const weekday = options.locale.weekdays[(index + options.weekStartsOn) % 7];
     const label = document.createElement("span");
@@ -51,8 +67,9 @@ export function renderCalendarMonth(options: CalendarMonthViewOptions): HTMLElem
   grid.className = "zurvan-calendar__days";
   grid.id = options.id;
   grid.setAttribute("role", "group");
-  grid.setAttribute("aria-label", `${options.locale.months[options.month]} ${options.year}`);
+  grid.setAttribute("aria-label", accessibleMonth);
   const visualCells = orderCalendarCells(calendar.cells, options.layout);
+  const numberFormatter = new Intl.NumberFormat(options.locale.code, { useGrouping: false, ...(options.numberingSystem === "latn" ? { numberingSystem: "latn" } : {}) });
   for (const cell of visualCells) {
     const button = document.createElement("button");
     const rangeSelected = options.selectedRange !== undefined && options.selectedRange !== null
@@ -77,13 +94,16 @@ export function renderCalendarMonth(options: CalendarMonthViewOptions): HTMLElem
     button.dataset["date"] = `${cell.date.year}-${String(cell.date.month + 1).padStart(2, "0")}-${String(cell.date.day).padStart(2, "0")}`;
     button.dataset["weekday"] = String(weekday(cell.date));
     if (weekday(cell.date) === options.highlightedWeekday) button.classList.add("is-highlighted-weekday");
-    button.textContent = String(cell.date.day);
+    const displayedDay = options.calendarSystem === "persian" ? toPersianDate(cell.date).day
+      : options.calendarSystem === "islamic" ? toIslamicDate(cell.date).day
+        : options.calendarSystem === "hebrew" ? toHebrewDate(cell.date).day : cell.date.day;
+    button.textContent = numberFormatter.format(displayedDay);
     button.setAttribute("aria-pressed", String(selected));
     const states = [
       cell.isToday ? options.locale.actions.today : "",
       !cell.isCurrentMonth ? options.locale.actions.outsideMonth : "",
     ].filter(Boolean);
-    button.setAttribute("aria-label", [formatAccessibleDate(cell.date, options.locale.code), ...states].join(", "));
+    button.setAttribute("aria-label", [formatAccessibleDate(cell.date, options.locale.code, options.numberingSystem, options.calendarSystem), ...states].join(", "));
     grid.append(button);
   }
   section.append(header, grid);

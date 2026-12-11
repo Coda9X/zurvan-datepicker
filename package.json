@@ -2,7 +2,7 @@
   "name": "zurvan-datepicker",
   "version": "0.1.0",
   "type": "module",
-  "description": "A modular Gregorian date picker library.",
+  "description": "A modular Gregorian, Jalali, and Hijri date picker library.",
   "author": "Coda",
   "files": [
     "README.md",
@@ -31,10 +31,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run typecheck && npm run build && node --test dist/tests/core/*.test.js",
     "prepare": "npm run build",
-    "serve": "node scripts/serve.ts"
+    "serve": "node scripts/serve.ts",
+    "build:standalone": "npm run typecheck && node scripts/build-single-file.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
     "typescript": "~5.9.3"
   }
 }

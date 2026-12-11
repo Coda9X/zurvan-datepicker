@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCalendarMonth } from "../../src/core/calendar-grid.js";
+import { fromPersianDate, toPersianDate } from "../../src/core/persian-calendar.js";
+import { fromIslamicDate, toIslamicDate } from "../../src/core/islamic-calendar.js";
 import { createDate } from "../../src/core/date-utils.js";
 import { compareDates } from "../../src/core/date-utils.js";
 
@@ -16,6 +18,25 @@ test("calendar grid handles leap February and custom week starts", () => {
   assert.equal(month.cells.filter((cell) => cell.isCurrentMonth).length, 29);
   assert.deepEqual(month.cells[3]?.date, createDate(2024, 1, 1));
   assert.equal(month.cells.find((cell) => cell.isToday)?.date.day, 29);
+});
+
+test("Persian calendar grid renders Jalali month boundaries while retaining canonical Gregorian dates", () => {
+  const firstPersianDay = fromPersianDate(1404, 0, 1);
+  const month = createCalendarMonth({ year: 1404, month: 0, today: firstPersianDay, weekStartsOn: 6, calendarSystem: "persian" });
+  const first = month.cells.find((cell) => cell.isCurrentMonth);
+  assert.deepEqual(first?.date, firstPersianDay);
+  assert.deepEqual(toPersianDate(first?.date ?? firstPersianDay), { year: 1404, month: 0, day: 1 });
+  assert.equal(month.cells.filter((cell) => cell.isCurrentMonth).length, 31);
+});
+
+test("Islamic calendar grid renders Umm al-Qura month boundaries with canonical Gregorian dates", () => {
+  const firstIslamicDay = fromIslamicDate(1447, 6, 1);
+  const month = createCalendarMonth({ year: 1447, month: 6, today: firstIslamicDay, weekStartsOn: 0, calendarSystem: "islamic" });
+  const currentMonth = month.cells.filter((cell) => cell.isCurrentMonth);
+  assert.deepEqual(currentMonth[0]?.date, firstIslamicDay);
+  assert.deepEqual(toIslamicDate(currentMonth[0]?.date ?? firstIslamicDay), { year: 1447, month: 6, day: 1 });
+  assert.equal(currentMonth.length, 30);
+  assert.equal(month.cells.length, 42);
 });
 
 test("the selected day is identified in the calendar", () => {

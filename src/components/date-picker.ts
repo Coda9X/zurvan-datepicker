@@ -3,7 +3,12 @@ import { compareDates, weekday } from "../core/date-utils.js";
 import { formatCustomDate, formatDate, parseDateInput, toDateOnlyString } from "../core/date-format.js";
 import { isDateDisabled as dateIsDisabled, rangeContainsUnavailableDate } from "../core/date-availability.js";
 import { enUS } from "../locales/en-US.js";
+import { translate } from "../locales/translate.js";
 import { renderCalendarMonth } from "./calendar-month.js";
+import { applyTheme, themeNames } from "../core/themes.js";
+import { addPersianMonths, daysInPersianMonth, fromPersianDate, toPersianDate } from "../core/persian-calendar.js";
+import { addIslamicMonths, daysInIslamicMonth, fromIslamicDate, islamicMonthNames, supportsIslamicCalendar, toIslamicDate } from "../core/islamic-calendar.js";
+import { addHebrewMonths, daysInHebrewMonth, fromHebrewDate, hebrewMonthNames, toHebrewDate } from "../core/hebrew-calendar.js";
 import type { CalendarDate, DatePickerSettings, DateOutputFormat, DateRange, LocaleData } from "../core/types.js";
 
 export interface DatePickerOptions extends Partial<DatePickerSettings> {
@@ -41,11 +46,14 @@ function isDateOutputFormat(value: string): value is DateOutputFormat {
 }
 
 export class ZurvanDatePicker {
-  private readonly locale: LocaleData;
+  private locale: LocaleData;
   private readonly today: CalendarDate;
   private readonly previousMarkup: string;
   private readonly hadPickerClass: boolean;
+  private readonly previousLanguage: string | null;
+  private readonly previousDirection: string | null;
   private readonly previousDataAttributes: ReadonlyMap<string, string | null>;
+  private readonly previousThemeStyles: ReadonlyMap<string, { readonly value: string; readonly priority: string }>;
   private readonly onChange: ((date: Date) => void) | undefined;
   private readonly onValueChange: DatePickerOptions["onValueChange"];
   private readonly formId: string | undefined;
@@ -81,11 +89,19 @@ export class ZurvanDatePicker {
     this.onRangeChange = options.onRangeChange;
     this.previousMarkup = container.innerHTML;
     this.hadPickerClass = container.classList.contains("zurvan-date-picker");
-    this.previousDataAttributes = new Map(["direction", "density", "animation", "display", "drag-range"].map((name) => [name, container.getAttribute(`data-${name}`)]));
+    this.previousLanguage = container.getAttribute("lang");
+    this.previousDirection = container.getAttribute("dir");
+    this.previousDataAttributes = new Map(["direction", "density", "animation", "display", "drag-range", "theme", "color-mode"].map((name) => [name, container.getAttribute(`data-${name}`)]));
+    this.previousThemeStyles = new Map(["--zurvan-direction", "--zurvan-page", "--zurvan-surface", "--zurvan-raised", "--zurvan-text", "--zurvan-muted", "--zurvan-border", "--zurvan-accent", "--zurvan-on-accent", "--zurvan-soft", "--zurvan-hover", "--zurvan-range", "--zurvan-accent-muted", "--zurvan-shadow", "color-scheme"].map((property) => [property, { value: container.style.getPropertyValue(property), priority: container.style.getPropertyPriority(property) }]));
     this.settings = {
+      locale: this.locale,
+      calendarSystem: options.calendarSystem ?? "gregorian",
+      numberingSystem: options.numberingSystem ?? "locale",
+      theme: options.theme ?? "obsidian",
+      colorMode: options.colorMode ?? "dark",
       weekStartsOn: options.weekStartsOn ?? this.locale.weekStartsOn,
-      highlightedWeekday: options.highlightedWeekday ?? 5,
-      direction: options.direction ?? "ltr",
+      highlightedWeekday: options.highlightedWeekday ?? this.locale.highlightedWeekday,
+      direction: options.direction ?? this.locale.direction,
       layout: options.layout ?? "horizontal",
       outputFormat: options.outputFormat ?? "localized",
       customFormat: options.customFormat ?? "MMMM D, YYYY",
@@ -117,7 +133,7 @@ export class ZurvanDatePicker {
     if (this.selectedDate && this.isDateDisabled(this.selectedDate)) throw new RangeError("The initial date is unavailable.");
     this.selectedDates = this.selectedDate ? [this.selectedDate] : [];
     const initial = this.selectedDate ?? this.today;
-    this.displayedMonth = createDate(initial.year, initial.month, 1);
+    this.displayedMonth = this.monthStart(initial);
     this.activeDate = initial;
     this.render();
     container.addEventListener("click", this.handleClick);
@@ -140,7 +156,13 @@ export class ZurvanDatePicker {
     const wasVisible = this.isOpen || this.settings.alwaysOpen || this.settings.displayMode === "inline";
     const next = { ...this.settings, ...settings };
     this.validateSettings(next);
-    this.settings = next;
+    this.validateLocale(next.locale);
+    const localeChanged = this.locale !== next.locale;
+    this.locale = next.locale;
+    this.settings = localeChanged
+      ? { ...next, highlightedWeekday: next.highlightedWeekday === previous.locale.highlightedWeekday ? next.locale.highlightedWeekday : next.highlightedWeekday }
+      : next;
+    if (previous.calendarSystem !== next.calendarSystem) this.displayedMonth = this.monthStart(this.activeDate);
     if (previous.availability !== next.availability) {
       if (this.selectedDate && this.isDateDisabled(this.selectedDate)) this.clearSelection(false);
       if (this.selectedRange && this.rangeHasUnavailableDates(this.selectedRange)) {
@@ -177,7 +199,7 @@ export class ZurvanDatePicker {
     if (next.alwaysOpen || next.displayMode === "inline") this.isOpen = true;
     else if ((previous.alwaysOpen || previous.displayMode === "inline") && !next.keepOpenUntilSelection && !(next.selectionMode === "range" && this.rangeStart)) this.isOpen = false;
     const isVisible = this.isOpen || next.alwaysOpen || next.displayMode === "inline";
-    if (wasVisible !== isVisible || next.alwaysOpen !== previous.alwaysOpen || next.keepOpenUntilSelection !== previous.keepOpenUntilSelection || next.displayMode !== previous.displayMode || next.selectionMode !== previous.selectionMode || next.inputName !== previous.inputName || next.secondaryInputEnabled !== previous.secondaryInputEnabled || next.secondaryInputName !== previous.secondaryInputName || next.secondaryOutputFormat !== previous.secondaryOutputFormat || next.secondaryCustomFormat !== previous.secondaryCustomFormat || next.showClearButton !== previous.showClearButton || next.required !== previous.required || next.allowInput !== previous.allowInput || next.enableShortcuts !== previous.enableShortcuts || next.rangeShortcuts !== previous.rangeShortcuts) {
+    if (localeChanged || next.calendarSystem !== previous.calendarSystem || wasVisible !== isVisible || next.alwaysOpen !== previous.alwaysOpen || next.keepOpenUntilSelection !== previous.keepOpenUntilSelection || next.displayMode !== previous.displayMode || next.selectionMode !== previous.selectionMode || next.inputName !== previous.inputName || next.secondaryInputEnabled !== previous.secondaryInputEnabled || next.secondaryInputName !== previous.secondaryInputName || next.secondaryOutputFormat !== previous.secondaryOutputFormat || next.secondaryCustomFormat !== previous.secondaryCustomFormat || next.showClearButton !== previous.showClearButton || next.required !== previous.required || next.allowInput !== previous.allowInput || next.enableShortcuts !== previous.enableShortcuts || next.rangeShortcuts !== previous.rangeShortcuts) {
       this.render();
       return;
     }
@@ -186,6 +208,7 @@ export class ZurvanDatePicker {
     this.container.dataset["animation"] = next.animation;
     this.container.dataset["display"] = next.displayMode;
     this.container.dataset["dragRange"] = String(next.dragToSelectRange);
+    applyTheme(this.container, next.theme, next.colorMode);
     this.updateFormValue();
     this.setTriggerValue();
     const popover = this.container.querySelector<HTMLElement>(".zurvan-picker__popover");
@@ -215,9 +238,17 @@ export class ZurvanDatePicker {
     if (this.closeTimer) clearTimeout(this.closeTimer);
     this.container.innerHTML = this.previousMarkup;
     if (!this.hadPickerClass) this.container.classList.remove("zurvan-date-picker");
+    if (this.previousLanguage === null) this.container.removeAttribute("lang");
+    else this.container.setAttribute("lang", this.previousLanguage);
+    if (this.previousDirection === null) this.container.removeAttribute("dir");
+    else this.container.setAttribute("dir", this.previousDirection);
     for (const [name, value] of this.previousDataAttributes) {
       if (value === null) this.container.removeAttribute(`data-${name}`);
       else this.container.setAttribute(`data-${name}`, value);
+    }
+    for (const [property, previous] of this.previousThemeStyles) {
+      if (previous.value) this.container.style.setProperty(property, previous.value, previous.priority);
+      else this.container.style.removeProperty(property);
     }
     this.destroyed = true;
   }
@@ -225,14 +256,23 @@ export class ZurvanDatePicker {
   private validateLocale(locale: LocaleData): void {
     if (typeof locale.code !== "string" || locale.code.length === 0) throw new TypeError("Locale code must be a non-empty BCP 47 tag.");
     Intl.getCanonicalLocales(locale.code);
+    if (locale.direction !== "ltr" && locale.direction !== "rtl") throw new TypeError("Locale direction must be ltr or rtl.");
     if (locale.months.length !== 12 || locale.weekdays.length !== 7) throw new RangeError("Locale data must contain 12 months and 7 weekdays.");
     if (!Number.isInteger(locale.weekStartsOn) || locale.weekStartsOn < 0 || locale.weekStartsOn > 6) throw new RangeError("Locale weekStartsOn must be between 0 and 6.");
+    if (!Number.isInteger(locale.highlightedWeekday) || locale.highlightedWeekday < 0 || locale.highlightedWeekday > 6) throw new RangeError("Locale highlightedWeekday must be between 0 and 6.");
     if (locale.months.some((month) => typeof month !== "string" || month.length === 0)) throw new TypeError("Locale month names must be non-empty strings.");
     if (locale.weekdays.some((day) => !day || !day.short || !day.long)) throw new TypeError("Locale weekday names must include short and long labels.");
     if (Object.values(locale.actions).some((label) => typeof label !== "string" || label.length === 0)) throw new TypeError("Locale action labels must be non-empty strings.");
+    if (Object.values(locale.messages).some((label) => typeof label !== "string" || label.length === 0)) throw new TypeError("Locale messages must be non-empty strings.");
   }
 
   private validateSettings(settings: DatePickerSettings): void {
+    if (!["gregorian", "persian", "islamic", "hebrew", "japanese"].includes(settings.calendarSystem ?? "gregorian")) throw new TypeError("Unsupported calendar system.");
+    if (settings.calendarSystem === "islamic" && !supportsIslamicCalendar()) throw new Error("This browser does not support the Umm al-Qura calendar through Intl.");
+    if (settings.calendarSystem === "hebrew" && new Intl.DateTimeFormat("en-u-ca-hebrew").resolvedOptions().calendar !== "hebrew") throw new Error("This browser does not support the Hebrew calendar through Intl.");
+    if (settings.calendarSystem === "japanese" && new Intl.DateTimeFormat("ja-JP-u-ca-japanese").resolvedOptions().calendar !== "japanese") throw new Error("This browser does not support the Japanese calendar through Intl.");
+    if (!themeNames.includes(settings.theme)) throw new TypeError("Unsupported color theme.");
+    if (settings.colorMode !== "dark" && settings.colorMode !== "light") throw new TypeError("Unsupported color mode.");
     if (settings.alwaysOpen && settings.keepOpenUntilSelection) throw new TypeError("alwaysOpen and keepOpenUntilSelection cannot both be enabled.");
     if (!Number.isInteger(settings.weekStartsOn) || settings.weekStartsOn < 0 || settings.weekStartsOn > 6) {
       throw new RangeError("weekStartsOn must be between 0 and 6.");
@@ -316,14 +356,15 @@ export class ZurvanDatePicker {
     const monthButton = target.closest<HTMLButtonElement>("button[data-month]");
     if (monthButton?.dataset["month"] !== undefined) {
       this.openMenu = null;
-      this.setDisplayedMonth(this.displayedMonth.year, Number(monthButton.dataset["month"]));
+      const currentParts = this.displayParts(this.displayedMonth);
+      this.setDisplayedMonth(currentParts.year, Number(monthButton.dataset["month"]));
       this.container.querySelector<HTMLButtonElement>("[data-action='month-toggle']")?.focus();
       return;
     }
     const yearButton = target.closest<HTMLButtonElement>("button[data-year]");
     if (yearButton?.dataset["year"]) {
       this.openMenu = null;
-      this.setDisplayedMonth(Number(yearButton.dataset["year"]), this.displayedMonth.month);
+      this.setDisplayedMonth(Number(yearButton.dataset["year"]), this.displayParts(this.displayedMonth).month);
       this.container.querySelector<HTMLButtonElement>("[data-action='year-toggle']")?.focus();
       return;
     }
@@ -350,18 +391,19 @@ export class ZurvanDatePicker {
       const parsed = this.parseInputValue(target.value);
       const valid = target.value.trim() === "" || parsed !== null;
       this.setInputError(valid ? "" : "Enter a valid date as YYYY-MM-DD or a localized date.");
-      if (target.value.trim() === "") this.clearSelection(false);
+      if (target.value.trim() === "") this.clearSelection();
       return;
     }
   };
 
   private readonly commitYearInput = (target: HTMLInputElement): void => {
     const year = Number(target.value);
-    if (!Number.isInteger(year) || year < 1 || year > 9999) {
-      target.value = String(this.displayedMonth.year);
+    const maximumYear = this.settings.calendarSystem === "islamic" ? 1600 : 9999;
+    if (!Number.isInteger(year) || year < 1 || year > maximumYear) {
+      target.value = String(this.displayParts(this.displayedMonth).year);
       return;
     }
-    this.setDisplayedMonth(year, this.displayedMonth.month, false);
+    this.setDisplayedMonth(year, this.displayParts(this.displayedMonth).month, false);
     this.renderCalendar();
   };
 
@@ -618,7 +660,7 @@ export class ZurvanDatePicker {
     this.rangeError = "";
     this.selectedDates = isRange ? [] : [date];
     this.activeDate = date;
-    this.displayedMonth = createDate(date.year, date.month, 1);
+    this.displayedMonth = this.monthStart(date);
     this.setInputError("");
     if (!isRange) {
       this.onChange?.(toDate(date));
@@ -649,11 +691,12 @@ export class ZurvanDatePicker {
   }
 
   private setInputError(message: string): void {
+    const localizedMessage = message ? translate(this.locale, message) : "";
     const input = this.container.querySelector<HTMLInputElement>("[data-trigger='true']");
-    input?.setCustomValidity(message);
-    input?.setAttribute("aria-invalid", String(Boolean(message)));
+    input?.setCustomValidity(localizedMessage);
+    input?.setAttribute("aria-invalid", String(Boolean(localizedMessage)));
     const error = this.container.querySelector<HTMLElement>("[data-input-error='true']");
-    if (error) error.textContent = message;
+    if (error) error.textContent = localizedMessage;
   }
 
   private updateFormValue(): void {
@@ -705,7 +748,7 @@ export class ZurvanDatePicker {
     this.selectedDate = date;
     this.selectedDates = [date];
     this.activeDate = date;
-    this.displayedMonth = createDate(date.year, date.month, 1);
+    this.displayedMonth = this.monthStart(date);
     this.onChange?.(toDate(date));
     this.onValueChange?.(toDateOnlyString(date));
     this.refreshDisplayedMonth();
@@ -747,7 +790,7 @@ export class ZurvanDatePicker {
     this.selectedDate = date;
     this.selectedDates = [];
     this.activeDate = date;
-    this.displayedMonth = createDate(date.year, date.month, 1);
+    this.displayedMonth = this.monthStart(date);
     this.refreshDisplayedMonth();
     this.setTriggerValue();
     this.onRangeChange?.({ start: toDate(range.start), end: toDate(range.end) });
@@ -783,7 +826,7 @@ export class ZurvanDatePicker {
     }
     const previous = this.activeDate;
     this.activeDate = this.today;
-    this.displayedMonth = createDate(this.today.year, this.today.month, 1);
+    this.displayedMonth = this.monthStart(this.today);
     this.selectedDate = this.today;
     this.selectedDates = [this.today];
     this.selectedRange = null;
@@ -808,7 +851,7 @@ export class ZurvanDatePicker {
     this.selectedDates.sort(compareDates);
     this.selectedDate = this.selectedDates.at(-1) ?? null;
     this.activeDate = date;
-    this.displayedMonth = createDate(date.year, date.month, 1);
+    this.displayedMonth = this.monthStart(date);
     this.refreshDisplayedMonth();
     this.setTriggerValue();
     this.onValueChange?.(this.selectedDates.map(toDateOnlyString).join(","));
@@ -824,7 +867,7 @@ export class ZurvanDatePicker {
     this.selectedDate = end;
     this.selectedDates = Array.from({ length: 7 }, (_, index) => addDays(start, index));
     this.activeDate = date;
-    this.displayedMonth = createDate(date.year, date.month, 1);
+    this.displayedMonth = this.monthStart(date);
     this.refreshDisplayedMonth();
     this.setTriggerValue();
     this.onValueChange?.(`${toDateOnlyString(start)}/${toDateOnlyString(end)}`);
@@ -860,7 +903,7 @@ export class ZurvanDatePicker {
     this.selectedDate = end;
     this.selectedDates = [];
     this.activeDate = end;
-    this.displayedMonth = createDate(end.year, end.month, 1);
+    this.displayedMonth = this.monthStart(end);
     this.refreshDisplayedMonth();
     this.setTriggerValue();
     this.onRangeChange?.({ start: toDate(start), end: toDate(end) });
@@ -873,14 +916,29 @@ export class ZurvanDatePicker {
   }
 
   private changeMonth(amount: number): void {
-    const next = addMonths(this.displayedMonth, amount);
+    const current = this.displayParts(this.displayedMonth);
+    const next = this.settings.calendarSystem === "persian"
+      ? addPersianMonths(current.year, current.month, amount)
+      : this.settings.calendarSystem === "islamic" ? addIslamicMonths(current.year, current.month, amount)
+      : this.settings.calendarSystem === "hebrew" ? addHebrewMonths(current.year, current.month, amount)
+      : (() => { const absolute = current.year * 12 + current.month + amount; return { year: Math.floor(absolute / 12), month: ((absolute % 12) + 12) % 12 }; })();
     this.setDisplayedMonth(next.year, next.month, true, Math.sign(amount));
   }
 
   private setDisplayedMonth(year: number, month: number, render = true, animationDirection = 0): void {
-    this.displayedMonth = createDate(year, month, 1);
-    if (this.activeDate.year !== year || this.activeDate.month !== month) {
-      this.activeDate = createDate(year, month, Math.min(this.activeDate.day, daysInMonth(year, month)));
+    this.displayedMonth = this.settings.calendarSystem === "persian" ? fromPersianDate(year, month, 1)
+      : this.settings.calendarSystem === "islamic" ? fromIslamicDate(year, month, 1)
+      : this.settings.calendarSystem === "hebrew" ? fromHebrewDate(year, month, 1) : createDate(year, month, 1);
+    const activeParts = this.displayParts(this.activeDate);
+    if (activeParts.year !== year || activeParts.month !== month) {
+      const maxDay = this.settings.calendarSystem === "persian" ? daysInPersianMonth(year, month)
+        : this.settings.calendarSystem === "islamic" ? daysInIslamicMonth(year, month)
+        : this.settings.calendarSystem === "hebrew" ? daysInHebrewMonth(year, month) : daysInMonth(year, month);
+      this.activeDate = this.settings.calendarSystem === "persian"
+        ? fromPersianDate(year, month, Math.min(activeParts.day, maxDay))
+        : this.settings.calendarSystem === "islamic" ? fromIslamicDate(year, month, Math.min(activeParts.day, maxDay))
+        : this.settings.calendarSystem === "hebrew" ? fromHebrewDate(year, month, Math.min(activeParts.day, maxDay))
+        : createDate(year, month, Math.min(activeParts.day, maxDay));
     }
     if (render) this.refreshDisplayedMonth(animationDirection);
   }
@@ -894,8 +952,10 @@ export class ZurvanDatePicker {
     }
     if (this.isDateDisabled(next)) return;
     this.activeDate = next;
-    if (next.year !== this.displayedMonth.year || next.month !== this.displayedMonth.month) {
-      this.displayedMonth = createDate(next.year, next.month, 1);
+    const nextParts = this.displayParts(next);
+    const displayedParts = this.displayParts(this.displayedMonth);
+    if (nextParts.year !== displayedParts.year || nextParts.month !== displayedParts.month) {
+      this.displayedMonth = this.monthStart(next);
     }
     this.refreshDisplayedMonth();
     this.focusActiveDate();
@@ -908,17 +968,21 @@ export class ZurvanDatePicker {
   private render(): void {
     const actions = this.locale.actions;
     this.container.classList.add("zurvan-date-picker");
+    this.container.lang = this.locale.code;
+    this.container.dir = this.settings.direction;
+    this.container.style.setProperty("--zurvan-direction", this.settings.direction === "rtl" ? "rtl" : "ltr");
     this.container.dataset["direction"] = this.settings.direction;
     this.container.dataset["density"] = this.settings.density;
     this.container.dataset["animation"] = this.settings.animation;
     this.container.dataset["display"] = this.settings.displayMode;
     this.container.dataset["dragRange"] = String(this.settings.dragToSelectRange);
+    applyTheme(this.container, this.settings.theme, this.settings.colorMode);
     this.container.innerHTML = `
       <div class="zurvan-picker__field-wrap">
-        <input class="zurvan-picker__trigger" type="text" data-trigger="true" aria-haspopup="dialog" aria-controls="${this.id}" aria-describedby="${this.id}-input-error" aria-expanded="${this.isOpen}" aria-label="Choose date" aria-required="${this.settings.required}" autocomplete="off" ${this.settings.required ? "required" : ""} ${this.settings.allowInput ? "" : "readonly"} placeholder="Select a date"${this.formId ? ` form="${escapeHtml(this.formId)}"` : ""}>
+        <input class="zurvan-picker__trigger" type="text" data-trigger="true" aria-haspopup="dialog" aria-controls="${this.id}" aria-describedby="${this.id}-input-error" aria-expanded="${this.isOpen}" aria-label="${escapeHtml(translate(this.locale, "Choose date"))}" aria-required="${this.settings.required}" autocomplete="off" ${this.settings.required ? "required" : ""} ${this.settings.allowInput ? "" : "readonly"} placeholder="${escapeHtml(translate(this.locale, "Select a date"))}"${this.formId ? ` form="${escapeHtml(this.formId)}"` : ""}>
         <span class="zurvan-visually-hidden" id="${this.id}-input-error" data-input-error="true" role="status" aria-live="polite"></span>
-        <button type="button" class="zurvan-picker__trigger-icon" data-action="toggle" aria-label="Open calendar" aria-expanded="${this.isOpen}"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="13" rx="2"></rect><path d="M6.5 2.5v4M13.5 2.5v4M3 8h14"></path></svg></button>
-        ${this.settings.showClearButton ? `<button type="button" class="zurvan-picker__clear" data-action="clear" aria-label="Clear date">×</button>` : ""}
+        <button type="button" class="zurvan-picker__trigger-icon" data-action="toggle" aria-label="${escapeHtml(translate(this.locale, "Open calendar"))}" aria-expanded="${this.isOpen}"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="13" rx="2"></rect><path d="M6.5 2.5v4M13.5 2.5v4M3 8h14"></path></svg></button>
+        ${this.settings.showClearButton ? `<button type="button" class="zurvan-picker__clear" data-action="clear" aria-label="${escapeHtml(translate(this.locale, "Clear date"))}">×</button>` : ""}
         ${this.settings.inputName ? `<input type="hidden" data-form-value="true" name="${escapeHtml(this.settings.inputName)}" value="${this.selectedDate ? toDateOnlyString(this.selectedDate) : ""}"${this.formId ? ` form="${escapeHtml(this.formId)}"` : ""}>` : ""}
         ${this.settings.secondaryInputEnabled && this.settings.secondaryInputName ? `<input type="hidden" data-secondary-form-value="true" name="${escapeHtml(this.settings.secondaryInputName)}" value="${escapeHtml(this.formatFormSelection())}"${this.formId ? ` form="${escapeHtml(this.formId)}"` : ""}>` : ""}
       </div>
@@ -927,21 +991,21 @@ export class ZurvanDatePicker {
           <button type="button" data-action="previous" class="zurvan-icon-button" aria-label="${escapeHtml(actions.previousMonth)}">‹</button>
           <div class="zurvan-picker__month-year">
             <div class="zurvan-picker__menu-wrap">
-              <button type="button" class="zurvan-picker__menu-trigger" data-action="month-toggle" aria-label="Month" aria-expanded="${this.openMenu === "month"}"><span data-month-label>${escapeHtml(this.locale.months[this.displayedMonth.month] ?? "")}</span><span aria-hidden="true">⌄</span></button>
+              <button type="button" class="zurvan-picker__menu-trigger" data-action="month-toggle" aria-label="${escapeHtml(translate(this.locale, "Month"))}" aria-expanded="${this.openMenu === "month"}"><span data-month-label>${escapeHtml(this.monthNames()[this.displayParts(this.displayedMonth).month] ?? "")}</span><span aria-hidden="true">⌄</span></button>
               <div class="zurvan-picker__month-menu-slot"></div>
             </div>
             <div class="zurvan-picker__menu-wrap zurvan-picker__year-wrap">
-              <input class="zurvan-picker__year-entry" data-year-entry="true" type="number" min="1" max="9999" step="1" inputmode="numeric" aria-label="Year" value="${this.displayedMonth.year}">
-              <button type="button" class="zurvan-picker__menu-trigger zurvan-picker__year-toggle" data-action="year-toggle" aria-label="Choose year" aria-expanded="${this.openMenu === "year"}">⌄</button>
+              <input class="zurvan-picker__year-entry" data-year-entry="true" type="number" min="1" max="${this.settings.calendarSystem === "islamic" ? 1600 : 9999}" step="1" inputmode="numeric" aria-label="${escapeHtml(translate(this.locale, "Year"))}" value="${this.displayParts(this.displayedMonth).year}">
+              <button type="button" class="zurvan-picker__menu-trigger zurvan-picker__year-toggle" data-action="year-toggle" aria-label="${escapeHtml(translate(this.locale, "Choose year"))}" aria-expanded="${this.openMenu === "year"}">⌄</button>
               <div class="zurvan-picker__year-menu-slot"></div>
             </div>
           </div>
           <button type="button" data-action="next" class="zurvan-icon-button" aria-label="${escapeHtml(actions.nextMonth)}">›</button>
         </header>
         <div class="zurvan-picker__today-row"><button type="button" data-action="today" ${this.isDateDisabled(this.today) ? "disabled" : ""}>${escapeHtml(actions.today)}</button></div>
-        ${this.settings.enableShortcuts && this.settings.selectionMode === "range" ? `<div class="zurvan-picker__shortcuts">${this.settings.rangeShortcuts.includes("this-week") ? `<button type="button" data-action="shortcut-this-week">This week</button>` : ""}${this.settings.rangeShortcuts.includes("last-30-days") ? `<button type="button" data-action="shortcut-last-30-days">Last 30 days</button>` : ""}</div>` : ""}
+        ${this.settings.enableShortcuts && this.settings.selectionMode === "range" ? `<div class="zurvan-picker__shortcuts">${this.settings.rangeShortcuts.includes("this-week") ? `<button type="button" data-action="shortcut-this-week">${escapeHtml(translate(this.locale, "This week"))}</button>` : ""}${this.settings.rangeShortcuts.includes("last-30-days") ? `<button type="button" data-action="shortcut-last-30-days">${escapeHtml(translate(this.locale, "Last 30 days"))}</button>` : ""}</div>` : ""}
         <div class="zurvan-picker__calendar-slot"></div>
-        ${this.settings.selectionMode === "range" || this.settings.selectionMode === "week" ? `<div class="zurvan-picker__range-summary"><output data-range-start></output><span>to</span><output data-range-end></output>${this.settings.selectionMode === "range" && this.rangeStart ? `<button type="button" data-action="cancel-range">Cancel</button>` : ""}<span data-range-error role="status" aria-live="polite"></span></div>` : ""}
+        ${this.settings.selectionMode === "range" || this.settings.selectionMode === "week" ? `<div class="zurvan-picker__range-summary"><output data-range-start></output><span>${escapeHtml(translate(this.locale, "to"))}</span><output data-range-end></output>${this.settings.selectionMode === "range" && this.rangeStart ? `<button type="button" data-action="cancel-range">${escapeHtml(this.locale.actions.cancel)}</button>` : ""}<span data-range-error role="status" aria-live="polite"></span></div>` : ""}
       </section>` : ""}`;
     this.setTriggerValue();
     this.renderMenus();
@@ -960,14 +1024,14 @@ export class ZurvanDatePicker {
 
   private formatDateValue(date: CalendarDate): string {
     return this.settings.outputFormat === "custom"
-      ? formatCustomDate(date, this.locale.code, this.settings.customFormat)
-      : formatDate(date, this.locale.code, this.settings.outputFormat);
+      ? formatCustomDate(date, this.locale.code, this.settings.customFormat, this.settings.numberingSystem, this.settings.calendarSystem)
+      : formatDate(date, this.locale.code, this.settings.outputFormat, this.settings.numberingSystem, this.settings.calendarSystem);
   }
 
   private formatFormSelection(): string {
     const formatOne = (date: CalendarDate): string => this.settings.secondaryOutputFormat === "custom"
-      ? formatCustomDate(date, this.locale.code, this.settings.secondaryCustomFormat)
-      : formatDate(date, this.locale.code, this.settings.secondaryOutputFormat);
+      ? formatCustomDate(date, this.locale.code, this.settings.secondaryCustomFormat, this.settings.numberingSystem, this.settings.calendarSystem)
+      : formatDate(date, this.locale.code, this.settings.secondaryOutputFormat, this.settings.numberingSystem, this.settings.calendarSystem);
     if (this.rangeStart) return "";
     if (this.settings.selectionMode === "multiple") return this.selectedDates.map(formatOne).join("; ");
     if (this.selectedRange) return `${formatOne(this.selectedRange.start)} – ${formatOne(this.selectedRange.end)}`;
@@ -988,8 +1052,8 @@ export class ZurvanDatePicker {
   private updateRangeSummary(): void {
     const start = this.container.querySelector<HTMLOutputElement>("[data-range-start]");
     const end = this.container.querySelector<HTMLOutputElement>("[data-range-end]");
-    if (start) start.textContent = this.rangeStart ? this.formatDateValue(this.rangeStart) : this.selectedRange ? this.formatDateValue(this.selectedRange.start) : "Start date";
-    if (end) end.textContent = this.rangeStart ? "Choose end" : this.selectedRange ? this.formatDateValue(this.selectedRange.end) : "End date";
+    if (start) start.textContent = this.rangeStart ? this.formatDateValue(this.rangeStart) : this.selectedRange ? this.formatDateValue(this.selectedRange.start) : translate(this.locale, "Start date");
+    if (end) end.textContent = this.rangeStart ? translate(this.locale, "Choose end") : this.selectedRange ? this.formatDateValue(this.selectedRange.end) : translate(this.locale, "End date");
     const error = this.container.querySelector<HTMLElement>("[data-range-error]");
     if (error) error.textContent = this.rangeError;
   }
@@ -1008,7 +1072,7 @@ export class ZurvanDatePicker {
       const start = document.createElement("output");
       start.dataset["rangeStart"] = "true";
       const separator = document.createElement("span");
-      separator.textContent = "to";
+      separator.textContent = translate(this.locale, "to");
       const end = document.createElement("output");
       end.dataset["rangeEnd"] = "true";
       summary.append(start, separator, end);
@@ -1076,15 +1140,17 @@ export class ZurvanDatePicker {
   }
 
   private refreshDisplayedMonth(animationDirection = 0): void {
+    const displayed = this.displayParts(this.displayedMonth);
     const monthLabel = this.container.querySelector<HTMLElement>("[data-month-label]");
-    if (monthLabel) monthLabel.textContent = this.locale.months[this.displayedMonth.month] ?? "";
+    if (monthLabel) monthLabel.textContent = this.monthNames()[displayed.month] ?? "";
     const yearInput = this.container.querySelector<HTMLInputElement>("[data-year-entry='true']");
-    if (yearInput) yearInput.value = String(this.displayedMonth.year);
+    if (yearInput) yearInput.value = String(displayed.year);
     this.renderMenus();
     this.renderCalendar(animationDirection);
   }
 
   private renderMenus(): void {
+    const displayed = this.displayParts(this.displayedMonth);
     const monthButton = this.container.querySelector<HTMLButtonElement>("[data-action='month-toggle']");
     const yearButton = this.container.querySelector<HTMLButtonElement>("[data-action='year-toggle']");
     monthButton?.setAttribute("aria-expanded", String(this.openMenu === "month"));
@@ -1096,12 +1162,12 @@ export class ZurvanDatePicker {
       const menu = document.createElement("div");
       menu.className = "zurvan-picker__menu";
       menu.setAttribute("role", "listbox");
-      menu.setAttribute("aria-label", "Month");
-      this.locale.months.forEach((month, index) => {
+      menu.setAttribute("aria-label", translate(this.locale, "Month"));
+      this.monthNames().forEach((month, index) => {
         const option = document.createElement("button");
         option.type = "button";
         option.setAttribute("role", "option");
-        option.setAttribute("aria-selected", String(index === this.displayedMonth.month));
+        option.setAttribute("aria-selected", String(index === displayed.month));
         option.dataset["month"] = String(index);
         option.textContent = month;
         menu.append(option);
@@ -1115,18 +1181,20 @@ export class ZurvanDatePicker {
       const menu = document.createElement("div");
       menu.className = "zurvan-picker__menu zurvan-picker__year-menu";
       menu.setAttribute("role", "listbox");
-      menu.setAttribute("aria-label", "Year");
+      menu.setAttribute("aria-label", translate(this.locale, "Year"));
       const options = document.createElement("div");
       options.className = "zurvan-picker__year-options";
-      const firstYear = Math.max(1, this.displayedMonth.year - 100);
-      const lastYear = Math.min(9999, this.displayedMonth.year + 100);
+      const maximumYear = this.settings.calendarSystem === "islamic" ? 1600 : 9999;
+      const firstYear = Math.max(1, displayed.year - 100);
+      const lastYear = Math.min(maximumYear, displayed.year + 100);
+      const numberFormatter = new Intl.NumberFormat(this.locale.code, { useGrouping: false, numberingSystem: this.settings.numberingSystem === "latn" ? "latn" : undefined });
       for (let year = firstYear; year <= lastYear; year += 1) {
         const option = document.createElement("button");
         option.type = "button";
         option.setAttribute("role", "option");
-        option.setAttribute("aria-selected", String(year === this.displayedMonth.year));
+        option.setAttribute("aria-selected", String(year === displayed.year));
         option.dataset["year"] = String(year);
-        option.textContent = String(year);
+        option.textContent = numberFormatter.format(year);
         options.append(option);
       }
       menu.append(options);
@@ -1146,19 +1214,22 @@ export class ZurvanDatePicker {
     if (!this.isOpen && !this.settings.alwaysOpen && this.settings.displayMode !== "inline") return;
     const slot = this.container.querySelector<HTMLElement>(".zurvan-picker__calendar-slot");
     if (!slot) return;
+    const displayed = this.displayParts(this.displayedMonth);
     const calendar = renderCalendarMonth({
-      year: this.displayedMonth.year,
-      month: this.displayedMonth.month,
+      year: displayed.year,
+      month: displayed.month,
       today: this.today,
       activeDate: this.activeDate,
       selectedDate: this.settings.selectionMode === "range" ? null : this.selectedDate,
       selectedDates: this.settings.selectionMode === "multiple" ? this.selectedDates : [],
       locale: this.locale,
+      numberingSystem: this.settings.numberingSystem,
       weekStartsOn: this.settings.weekStartsOn,
       highlightedWeekday: this.settings.highlightedWeekday,
       direction: this.settings.direction,
       layout: this.settings.layout,
       id: this.id,
+      ...(this.settings.calendarSystem ? { calendarSystem: this.settings.calendarSystem } : {}),
       selectedRange: this.selectedRange,
       isDateDisabled: (date) => this.isDateDisabled(date),
     });
@@ -1170,6 +1241,28 @@ export class ZurvanDatePicker {
     slot.closest<HTMLElement>(".zurvan-picker__popover")?.classList.toggle("is-compact", this.settings.density === "compact");
   }
 
+  private displayParts(date: CalendarDate): CalendarDate {
+    return this.settings.calendarSystem === "persian" ? toPersianDate(date)
+      : this.settings.calendarSystem === "islamic" ? toIslamicDate(date)
+      : this.settings.calendarSystem === "hebrew" ? toHebrewDate(date) : date;
+  }
+
+  private monthStart(date: CalendarDate): CalendarDate {
+    const parts = this.displayParts(date);
+    return this.settings.calendarSystem === "persian" ? fromPersianDate(parts.year, parts.month, 1)
+      : this.settings.calendarSystem === "islamic" ? fromIslamicDate(parts.year, parts.month, 1)
+      : this.settings.calendarSystem === "hebrew" ? fromHebrewDate(parts.year, parts.month, 1) : createDate(parts.year, parts.month, 1);
+  }
+
+  private monthNames(): readonly string[] {
+    if (this.settings.calendarSystem === "islamic") return islamicMonthNames(this.locale.code, this.displayParts(this.displayedMonth).year);
+    if (this.settings.calendarSystem === "hebrew") return hebrewMonthNames(this.locale.code, this.displayParts(this.displayedMonth).year);
+    if (this.settings.calendarSystem !== "persian") return this.locale.months;
+    return this.locale.code.startsWith("fa") || this.locale.code.startsWith("ar")
+      ? ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
+      : ["Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"];
+  }
+
   private parseDate(value: string): CalendarDate {
     const parsed = parseDateInput(value);
     if (!parsed) throw new RangeError("Date value must use YYYY-MM-DD format.");
@@ -1179,12 +1272,16 @@ export class ZurvanDatePicker {
   private parseInputValue(value: string): CalendarDate | null {
     if (this.settings.outputFormat === "day-number" && /^\d{1,2}$/.test(value.trim())) {
       try {
-        return createDate(this.displayedMonth.year, this.displayedMonth.month, Number(value));
+        const displayed = this.displayParts(this.displayedMonth);
+        return this.settings.calendarSystem === "persian" ? fromPersianDate(displayed.year, displayed.month, Number(value))
+          : this.settings.calendarSystem === "islamic" ? fromIslamicDate(displayed.year, displayed.month, Number(value))
+          : this.settings.calendarSystem === "hebrew" ? fromHebrewDate(displayed.year, displayed.month, Number(value))
+            : createDate(displayed.year, displayed.month, Number(value));
       } catch {
         return null;
       }
     }
-    return parseDateInput(value, this.locale.code, this.settings.outputFormat === "custom" ? this.settings.customFormat : undefined);
+    return parseDateInput(value, this.locale.code, this.settings.outputFormat === "custom" ? this.settings.customFormat : undefined, this.settings.calendarSystem);
   }
 
   private dateValue(date: CalendarDate): string {

@@ -1,4 +1,4 @@
-import type { CalendarDate } from "./types.js";
+import type { CalendarDate, CalendarSystem } from "./types.js";
 
 export function createDate(year: number, month: number, day: number): CalendarDate {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
@@ -74,12 +74,22 @@ export function weekday(date: CalendarDate): number {
   return toUTCDate(date).getUTCDay();
 }
 
-export function formatAccessibleDate(date: CalendarDate, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
+export function formatAccessibleDate(date: CalendarDate, locale: string, numberingSystem: "locale" | "latn" = "locale", calendarSystem: CalendarSystem = "gregorian"): string {
+  const formatter = new Intl.DateTimeFormat(locale, {
     weekday: "long",
     year: "numeric",
     month: "long",
     day: "numeric",
     timeZone: "UTC",
-  }).format(toUTCDate(date));
+    ...(calendarSystem === "gregorian" ? { calendar: "gregory" } : {}),
+    ...(calendarSystem === "persian" ? { calendar: "persian" } : {}),
+    ...(calendarSystem === "islamic" ? { calendar: "islamic-umalqura" } : {}),
+    ...(calendarSystem === "hebrew" ? { calendar: "hebrew" } : {}),
+    ...(calendarSystem === "japanese" ? { calendar: "japanese" } : {}),
+      ...(numberingSystem === "latn" ? { numberingSystem: "latn" } : {}),
+  });
+  if (calendarSystem === "persian") {
+    return formatter.formatToParts(toUTCDate(date)).filter((part) => part.type !== "era").map((part) => part.value).join("").trim();
+  }
+  return formatter.format(toUTCDate(date));
 }

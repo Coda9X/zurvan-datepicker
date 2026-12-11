@@ -6,6 +6,7 @@ export interface CalendarDate {
 
 export type CalendarDirection = "ltr" | "rtl";
 export type CalendarLayout = "horizontal" | "vertical";
+export type CalendarSystem = "gregorian" | "persian" | "islamic" | "hebrew" | "japanese";
 export type DateOutputFormat = "localized" | "day-number" | "short-month" | "numeric-slash" | "numeric-dash" | "iso" | "unix-seconds" | "unix-milliseconds" | "custom";
 export type CalendarDensity = "comfortable" | "compact";
 export type AnimationMode = "performance" | "none" | "full";
@@ -13,7 +14,10 @@ export type PickerDisplayMode = "popover" | "inline";
 export type DateSelectionMode = "single" | "range" | "multiple" | "week";
 export type DisabledRangePolicy = "all-days" | "endpoints";
 export type DateRangeShortcut = "this-week" | "last-30-days";
-
+export type BuiltInLocaleCode = "en-US" | "fa-IR" | "ar-SA" | "he-IL" | "ja-JP";
+export type NumberingSystem = "locale" | "latn";
+export type ThemeName = "obsidian" | "slate" | "ocean" | "forest" | "sage" | "lavender" | "plum" | "rose" | "sand" | "copper" | "arctic" | "mono";
+export type ColorMode = "dark" | "light";
 export interface DateRange { readonly start: CalendarDate; readonly end: CalendarDate; }
 
 export type DateAvailabilityRule =
@@ -32,6 +36,11 @@ export interface DateAvailability {
 }
 
 export interface DatePickerSettings {
+  readonly calendarSystem?: CalendarSystem;
+  readonly locale: LocaleData;
+  readonly numberingSystem: NumberingSystem;
+  readonly theme: ThemeName;
+  readonly colorMode: ColorMode;
   readonly weekStartsOn: number;
   readonly highlightedWeekday: number;
   readonly direction: CalendarDirection;
@@ -78,6 +87,9 @@ export interface CalendarMonth {
 
 export interface LocaleData {
   readonly code: string;
+  readonly direction: CalendarDirection;
+  readonly highlightedWeekday: number;
+  readonly messages: Readonly<Record<string, string>>;
   readonly months: readonly string[];
   readonly weekdays: readonly {
     readonly short: string;
